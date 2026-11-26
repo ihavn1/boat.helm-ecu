@@ -73,16 +73,23 @@ Each condition+state combination maps to specific light configurations and perio
 
 ### Build & Flash
 - **Required**: Use PlatformIO (standard for SensESP projects - better dependency management and ESP32 toolchain)
-- Target: `esp32dev` board for ESP32 Dev Kit C V4
+- Target: `az-delivery-devkit-v4` environment for the AZ-Delivery ESP32 Dev Kit C V4
 - Dependencies: SensESP library (includes SignalK client)
-- Build: `pio run` | Flash: `pio run --target upload` | Monitor: `pio device monitor`
-- **OTA Updates**: After initial USB flash, wireless updates via `pio run --target upload --upload-port boat-helm-ecu.local`
+- On this Windows machine, invoke PlatformIO through the installed 6.2.0 Python environment:
+  `& C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio`
+- Do not use bare `pio`: it resolves to an obsolete 6.1.19 core and causes build dependency-file errors. The `penv\Scripts\pio.exe` launcher is blocked by Application Control; invoking PlatformIO as a Python module works.
+- Build: `& C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio run`
+- Clean and build in PowerShell:
+  `& C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio run --target clean; if ($?) { & C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio run }`
+- Flash by USB: `& C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio run --target upload`
+- Monitor: `& C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio device monitor`
+- **OTA Updates**: After initial USB flash, wireless updates via `& C:\Users\ib\.platformio\penv\Scripts\python.exe -m platformio run --target upload --upload-port boat-helm-ecu.local`
   - Password authentication from `src/secrets.h` (OTA_PASSWORD)
   - Auto-configured via `read_secrets.py` pre-upload script
-  - Filesystem updates: `pio run --target uploadfs --upload-port boat-helm-ecu.local`
+  - Use the same `python.exe -m platformio` invocation above for OTA firmware and filesystem uploads (`run --target upload` / `run --target uploadfs`, with `--upload-port boat-helm-ecu.local`)
 
 ### Testing Workflow
-- **Framework**: Unity (PlatformIO built-in), run with `pio test -e native` for fast host testing
+- **Framework**: Unity (PlatformIO built-in); run tests with the same `python.exe -m platformio` invocation above, e.g. `test -e native` for fast host testing
 - **Test directory**: `test/test_*/` folders with test files and mock implementations
 - **Current status**: 119/119 tests passing (20 state machine + 9 light + 16 sound + 74 signalk)
 - **Safety tests**: Verify all relays inactive on boot (active-low requirement), queue clearing on emergency stop
@@ -90,7 +97,7 @@ Each condition+state combination maps to specific light configurations and perio
 - **Timing tests**: Validate sound signal durations, periodic intervals, and queueing behavior (full timing validation requires ESP32 hardware)
 - **Mock hardware**: Dependency injection with MockRelayController and MockTimer for unit testing
 - **Platform-independent code**: Use `#ifndef NATIVE_BUILD` guards and DEBUG macros for Serial calls
-- **ESP32 hardware tests**: Run `pio test -e esp32test` to validate on actual hardware (14 tests, pending re-run after recent changes)
+- **ESP32 hardware tests**: Run `test -e esp32test` with the same PlatformIO invocation to validate on actual hardware (14 tests, pending re-run after recent changes)
 
 ## Project-Specific Conventions
 
