@@ -39,6 +39,14 @@
 
 #include "secrets.h"
 
+#ifndef WIFI_SSID
+#error "WIFI_SSID not defined. Define it in src/secrets.h."
+#endif
+
+#ifndef WIFI_PASSWORD
+#error "WIFI_PASSWORD not defined. Define it in src/secrets.h."
+#endif
+
 #ifndef ADMIN_USER
 #error "ADMIN_USER not defined. Define it in src/secrets.h."
 #endif

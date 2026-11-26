@@ -40,7 +40,7 @@ The boat.helm-ecu supports **runtime configuration** of optional hardware throug
 ### Configuration Security
 - **Digest Auth (LAN)**: `/config` is protected when accessed via normal WiFi (e.g., `boat-helm-ecu.local`).
 - **AP Mode**: SensESP bypasses auth for the captive portal at `192.168.4.1`.
-- **Required credentials**: Copy [src/secrets.example.h](../src/secrets.example.h) to `src/secrets.h` and set `ADMIN_USER`/`ADMIN_PASS`.
+- **Required credentials**: Copy [src/secrets.example.h](../src/secrets.example.h) to `src/secrets.h` and set `WIFI_SSID`/`WIFI_PASSWORD`, `ADMIN_USER`/`ADMIN_PASS`, `AP_PASSWORD` and `OTA_PASSWORD`.
 
 ## Implementation Details
 

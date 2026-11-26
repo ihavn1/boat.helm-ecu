@@ -178,7 +178,7 @@ The SensESP web UI supports Digest Authentication for configuration pages.
 
 - **Protected (LAN)**: When accessed via normal WiFi (e.g., `boat-helm-ecu.local`), `/config` requires Digest Auth credentials.
 - **Not protected (AP mode)**: When connected to the device AP at `192.168.4.1`, SensESP bypasses auth for the captive portal.
-- **Required credentials**: Copy [src/secrets.example.h](src/secrets.example.h) to `src/secrets.h` and set `ADMIN_USER`/`ADMIN_PASS`. The `src/secrets.h` file is ignored by git.
+- **Required credentials**: Copy [src/secrets.example.h](src/secrets.example.h) to `src/secrets.h` and set `WIFI_SSID`/`WIFI_PASSWORD` (WiFi auto-connect), `ADMIN_USER`/`ADMIN_PASS` (web UI auth), `AP_PASSWORD` (fallback access point) and `OTA_PASSWORD` (wireless updates). The `src/secrets.h` file is ignored by git.
 
 If you need the AP mode protected as well, the HTTP server auth bypass can be removed in firmware.
 
