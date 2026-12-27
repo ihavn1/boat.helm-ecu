@@ -27,9 +27,11 @@
 #include <SPIFFS.h>
 #include <LittleFS.h>
 #include <esp_wifi.h>
-#include <esp_sleep.h>
+#include <Preferences.h>
+#include "ecu_nvs_verify.h"
 #include "ecu_shutdown_coordinator.h"
 #include "ecu_shutdown_interfaces.h"
+#include "esp32_shutdown_adapters.h"
 #include "esp32_shutdown_monitor.h"
 #include <esp_partition.h>
 #include <WiFi.h>
@@ -219,26 +221,70 @@ SoundController* sound_controller = nullptr;
 NavigationLightsECU* ecu = nullptr;
 
 namespace {
-class HelmClock : public ecu_common::IClock {
-public:
-    uint64_t nowMs() const override {
-        return static_cast<uint64_t>(esp_timer_get_time()) / 1000ULL;
-    }
-};
-
 class HelmPersistence : public ecu_common::IShutdownPersistence {
 public:
-    bool save() override {
+    bool load() {
+        Preferences preferences;
+        if (!preferences.begin(NVS_NAMESPACE, true)) {
+            return false;
+        }
+        has_stored_state_ = preferences.isKey(NVS_KEY);
+        placeholder_state_ = preferences.getBool(NVS_KEY, false);
+        stored_state_ = placeholder_state_;
+        preferences.end();
         return true;
     }
+
+    bool save() override {
+        if (has_stored_state_ && placeholder_state_ == stored_state_) {
+            return true;
+        }
+
+        Preferences preferences;
+        if (!preferences.begin(NVS_NAMESPACE, false)) {
+            return reportSaveFailure();
+        }
+        const bool saved = ecu_common::writeAndVerifyNvsValue(
+            placeholder_state_, sizeof(placeholder_state_),
+            [&preferences](bool value) {
+                return preferences.putBool(NVS_KEY, value);
+            },
+            [this, &preferences](bool& value) {
+                if (!preferences.isKey(NVS_KEY)) {
+                    return false;
+                }
+                value = preferences.getBool(NVS_KEY, !placeholder_state_);
+                return true;
+            });
+        preferences.end();
+        if (!saved) {
+            return reportSaveFailure();
+        }
+
+        has_stored_state_ = true;
+        stored_state_ = placeholder_state_;
+        save_failure_logged_ = false;
+        return true;
+    }
+
+private:
+    static constexpr const char* NVS_NAMESPACE = "helm-state";
+    static constexpr const char* NVS_KEY = "placeholder";
+
+    bool reportSaveFailure() {
+        if (!save_failure_logged_) {
+            Serial.println("ERROR: Failed to persist Helm shutdown state");
+            save_failure_logged_ = true;
+        }
+        return false;
+    }
+
+    bool placeholder_state_ = false;
+    bool stored_state_ = false;
+    bool has_stored_state_ = false;
+    bool save_failure_logged_ = false;
 };
 
-class HelmSleepController : public ecu_common::ISleepController {
-public:
-    void enterDeepSleep() override {
-        esp_deep_sleep_start();
-    }
-};
 }
 
 // Hardware capability configuration (runtime-configurable via SensESP web UI)
@@ -362,9 +408,13 @@ void setup() {
     setupStaticFiles(http_server);
     g_http_server = http_server;
 
-    static ecu_common::IClock* helm_clock = new HelmClock();
-    static ecu_common::IShutdownPersistence* helm_persistence = new HelmPersistence();
-    static ecu_common::ISleepController* helm_sleeper = new HelmSleepController();
+    static ecu_common::IClock* helm_clock = new ecu_common::Esp32Clock();
+    static HelmPersistence* helm_persistence = new HelmPersistence();
+    if (!helm_persistence->load()) {
+        Serial.println("ERROR: Failed to load Helm shutdown state");
+    }
+    static ecu_common::ISleepController* helm_sleeper =
+        new ecu_common::Esp32DeepSleepController();
     static ecu_common::ShutdownCoordinator* helm_coordinator =
         new ecu_common::ShutdownCoordinator(*helm_clock, *helm_persistence,
                                             *helm_sleeper, 0);

@@ -274,6 +274,12 @@ GPIO 34 is the shared, active-low power-fail shutdown input on all ECU projects.
 It uses `INPUT` with no internal pull-up, an external voltage divider, and a
 falling-edge interrupt.
 
+Helm currently has no operational runtime state to save during shutdown. Its
+shutdown adapter persists a placeholder Boolean in NVS
+(`helm-state/placeholder`), loads it at startup, and writes it only when the
+stored value is absent or changes. This keeps the persistence path ready for
+future Helm state without repeatedly writing an unchanged value.
+
 **Active-LOW** = Production mode (HIGH=OFF, LOW=ON) for opto-isolated relay safety  
 *Set `ACTIVE_HIGH_RELAYS` in [platformio.ini](platformio.ini) for testing with active-HIGH hardware*
 
