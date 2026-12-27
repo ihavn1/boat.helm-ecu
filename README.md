@@ -264,6 +264,16 @@ If you need the AP mode protected as well, the HTTP server auth bypass can be re
 | **GPIO 32** | Yellow Towing Light | CH8 | Rule 24 - Towing (above stern) | Active-LOW* |
 | **GPIO 4** | Horn | CH9 | Rule 35 - Sound signals | Active-LOW* |
 
+#### Shared Shutdown Input
+
+| GPIO | Direction | Description |
+|------|-----------|-------------|
+| **GPIO 34** | Input | Active-low falling edge; external voltage divider; no internal pull-up |
+
+GPIO 34 is the shared, active-low power-fail shutdown input on all ECU projects.
+It uses `INPUT` with no internal pull-up, an external voltage divider, and a
+falling-edge interrupt.
+
 **Active-LOW** = Production mode (HIGH=OFF, LOW=ON) for opto-isolated relay safety  
 *Set `ACTIVE_HIGH_RELAYS` in [platformio.ini](platformio.ini) for testing with active-HIGH hardware*
 

@@ -35,6 +35,7 @@ All relay outputs use **active-LOW logic** by default for production use with op
 | **GPIO 13** | D13 | All-round Red Upper | CH6 | Rule 27(a) | NUC upper red light (vertical) - **Optional** |
 | **GPIO 15** | D15 | All-round Red Lower | CH7 | Rule 27(a) | NUC lower red light (vertical) - **Optional** |
 | **GPIO 32** | D32 | Yellow Towing Light | CH8 | Rule 24 | Yellow light above sternlight (towing) - **Optional** |
+| **GPIO 34** | D34 | Power-fail shutdown | Input | Shared backup circuit | Active-low shutdown warning |
 | **GPIO 4** | D4 | Horn / Sound Signal | CH9 | Rule 35 | Sound signal device |
 
 #### Optional Hardware (Runtime Configurable)

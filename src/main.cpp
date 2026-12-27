@@ -26,6 +26,11 @@
 #include <ArduinoJson.h>
 #include <SPIFFS.h>
 #include <LittleFS.h>
+#include <esp_wifi.h>
+#include <esp_sleep.h>
+#include "ecu_shutdown_coordinator.h"
+#include "ecu_shutdown_interfaces.h"
+#include "esp32_shutdown_monitor.h"
 #include <esp_partition.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
@@ -204,6 +209,7 @@ const uint8_t PIN_ALLROUND_RED_UPPER = 13;
 const uint8_t PIN_ALLROUND_RED_LOWER = 15;
 const uint8_t PIN_YELLOW_TOWING_LIGHT = 32;
 const uint8_t PIN_HORN = 4;
+const uint8_t PIN_SHUTDOWN = 34;
 
 // Global objects (need to persist across loop iterations)
 ESP32RelayController* relay_controller = nullptr;
@@ -211,6 +217,29 @@ ESP32Timer* timer = nullptr;
 LightController* light_controller = nullptr;
 SoundController* sound_controller = nullptr;
 NavigationLightsECU* ecu = nullptr;
+
+namespace {
+class HelmClock : public ecu_common::IClock {
+public:
+    uint64_t nowMs() const override {
+        return static_cast<uint64_t>(esp_timer_get_time()) / 1000ULL;
+    }
+};
+
+class HelmPersistence : public ecu_common::IShutdownPersistence {
+public:
+    bool save() override {
+        return true;
+    }
+};
+
+class HelmSleepController : public ecu_common::ISleepController {
+public:
+    void enterDeepSleep() override {
+        esp_deep_sleep_start();
+    }
+};
+}
 
 // Hardware capability configuration (runtime-configurable via SensESP web UI)
 bool g_has_nuc_lights = true;     // Configurable: Does boat have NUC (Not Under Command) lights?
@@ -332,6 +361,16 @@ void setup() {
     setupWebAPI(http_server, ecu);
     setupStaticFiles(http_server);
     g_http_server = http_server;
+
+    static ecu_common::IClock* helm_clock = new HelmClock();
+    static ecu_common::IShutdownPersistence* helm_persistence = new HelmPersistence();
+    static ecu_common::ISleepController* helm_sleeper = new HelmSleepController();
+    static ecu_common::ShutdownCoordinator* helm_coordinator =
+        new ecu_common::ShutdownCoordinator(*helm_clock, *helm_persistence,
+                                            *helm_sleeper, 0);
+    static ecu_common::Esp32ShutdownMonitor* helm_monitor =
+        new ecu_common::Esp32ShutdownMonitor(PIN_SHUTDOWN, *helm_coordinator);
+    helm_monitor->begin();
     
     Serial.println("\nSystem initialized successfully");
     Serial.println("Connect to http://boat-helm-ecu.local for configuration");
