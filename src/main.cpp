@@ -216,7 +216,7 @@ const uint8_t PIN_YELLOW_TOWING_LIGHT = 32;
 const uint8_t PIN_HORN = 4;
 const uint8_t PIN_SHUTDOWN = 34;
 constexpr uint8_t PIN_DISPLAY_LIGHTING_PWM = 18;
-constexpr uint8_t DISPLAY_LIGHTING_PWM_CHANNEL = 8;
+constexpr uint8_t DISPLAY_LIGHTING_PWM_CHANNEL = 0;
 constexpr uint32_t DISPLAY_LIGHTING_PWM_FREQUENCY = 1000;
 constexpr uint8_t DISPLAY_LIGHTING_PWM_RESOLUTION = 8;
 
@@ -413,7 +413,7 @@ void applyDisplayLightingDutyCycle() {
     }
 
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-    if (!ledcWriteChannel(DISPLAY_LIGHTING_PWM_CHANNEL, duty)) {
+    if (!ledcWrite(PIN_DISPLAY_LIGHTING_PWM, duty)) {
         Serial.println("ERROR: Failed to update display lighting PWM duty cycle");
         return;
     }
@@ -427,9 +427,9 @@ void setupDisplayLightingPwm() {
     pinMode(PIN_DISPLAY_LIGHTING_PWM, OUTPUT);
     digitalWrite(PIN_DISPLAY_LIGHTING_PWM, LOW);
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-    g_display_lighting_pwm_ready = ledcAttachChannel(
+    g_display_lighting_pwm_ready = ledcAttach(
         PIN_DISPLAY_LIGHTING_PWM, DISPLAY_LIGHTING_PWM_FREQUENCY,
-        DISPLAY_LIGHTING_PWM_RESOLUTION, DISPLAY_LIGHTING_PWM_CHANNEL);
+        DISPLAY_LIGHTING_PWM_RESOLUTION);
 #else
     const double actual_frequency = ledcSetup(
         DISPLAY_LIGHTING_PWM_CHANNEL, DISPLAY_LIGHTING_PWM_FREQUENCY,

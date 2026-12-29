@@ -1,6 +1,9 @@
 #include <unity.h>
 #include "../../src/DisplayThemeDimming.h"
 
+void setUp(void) {}
+void tearDown(void) {}
+
 void test_starts_with_day_theme(void) {
     DisplayThemeDimming dimming;
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f,
