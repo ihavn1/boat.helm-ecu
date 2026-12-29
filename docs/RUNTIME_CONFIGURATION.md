@@ -18,6 +18,14 @@ The boat.helm-ecu supports **runtime configuration** of optional hardware throug
 - **Default**: Installed (true) 
 - **Configuration Path**: `/Hardware/Towing_Lights`
 
+### Display Lighting Brightness
+- **GPIO Pin**: 18 (PWM output to an N-channel MOSFET)
+- **PWM**: 1 kHz, 8-bit resolution
+- **Configuration Paths**: `/Lighting/DisplayTheme/Day`, `/Lighting/DisplayTheme/Dark`, `/Lighting/DisplayTheme/RedNight`, `/Lighting/DisplayTheme/Auto`
+- **Duty-cycle range**: 0–100%, defaults are 100% (day), 30% (dark), 10% (red-night), and 100% (auto)
+- **Signal K input**: `vessels.self.auxiliary.helm.displayTheme`
+- The `auto` theme uses its own configurable duty cycle; the ECU starts with `day` until it receives a theme value.
+
 ## Configuration Interface
 
 ### Web UI Access
@@ -28,14 +36,15 @@ The boat.helm-ecu supports **runtime configuration** of optional hardware throug
 3. Check/uncheck hardware options:
    - ☑ **NUC Lights Installed**
    - ☑ **Towing Lights Installed**
-4. Click **Save Configuration**
-5. ESP32 automatically restarts to apply changes
+4. Find the **Lighting** section and set the **Day**, **Dark**, **Red-night**, and **Auto lighting duty cycle** values.
+5. Click **Save Configuration**
+6. Brightness changes take effect immediately; hardware capability changes still require a restart.
 
 ### Configuration Storage
 - **Filesystem**: SPIFFS partition
-- **Format**: JSON via SensESP's CheckboxConfig
+- **Format**: JSON via SensESP's CheckboxConfig and NumberConfig
 - **Persistence**: Survives reboots, firmware updates preserve config
-- **Location**: `/Hardware/NUC_Lights` and `/Hardware/Towing_Lights` in SPIFFS
+- **Location**: `/Hardware/NUC_Lights`, `/Hardware/Towing_Lights`, and the display-theme paths above in SPIFFS
 
 ### Configuration Security
 - **Digest Auth (LAN)**: `/config` is protected when accessed via normal WiFi (e.g., `boat-helm-ecu.local`).

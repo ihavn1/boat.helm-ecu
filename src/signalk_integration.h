@@ -14,6 +14,7 @@
  * - electrical.switches.navigationLights.command.periodicMuted - bool
  * - electrical.switches.navigationLights.command.adHocSignal - String for triggering signals
  * - electrical.switches.navigationLights.command.emergencyStop - bool (write-only trigger)
+ * - vessels.self.auxiliary.helm.displayTheme - String: day/dark/red-night/auto
  * 
  * STATUS PATHS (ECU publishes state):
  * - electrical.switches.navigationLights.condition - String: current condition
@@ -32,6 +33,7 @@
 #include "sensesp/signalk/signalk_output.h"
 #include "sensesp/signalk/signalk_value_listener.h"
 #include "NavigationLightsECU.h"
+#include "DisplayThemeDimming.h"
 
 // SignalK path prefix
 #define SK_PATH_PREFIX "electrical.switches.navigationLights"
@@ -41,7 +43,7 @@
  * Call this from main setup after SensESP app initialization
  * @param ecu Reference to the NavigationLightsECU instance
  */
-void setupSignalK(NavigationLightsECU& ecu);
+void setupSignalK(NavigationLightsECU& ecu, DisplayThemeDimming& display_theme_dimming);
 
 // String conversion functions (for SignalK and Web API)
 const char* sk_conditionToString(Condition condition);

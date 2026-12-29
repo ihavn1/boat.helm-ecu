@@ -38,6 +38,14 @@ All relay outputs use **active-LOW logic** by default for production use with op
 | **GPIO 34** | D34 | Power-fail shutdown | Input | Shared backup circuit | Active-low shutdown warning |
 | **GPIO 4** | D4 | Horn / Sound Signal | CH9 | Rule 35 | Sound signal device |
 
+### Display Lighting PWM
+
+| GPIO | Function | Output | PWM |
+|------|----------|--------|-----|
+| **GPIO 18** | Instrument/display illumination dimming | N-channel MOSFET gate | 1 kHz, 8-bit |
+
+GPIO 18 drives the MOSFET gate with an active-high PWM signal; use the MOSFET as a low-side switch and do not connect lighting current directly to the ESP32. Add a gate pull-down so the lights remain off while the ECU is starting. Duty-cycle percentages are configured in the SensESP web configuration.
+
 #### Optional Hardware (Runtime Configurable)
 
 NUC and Towing lights are **optional** and can be configured via the SensESP web interface at `http://192.168.4.1/config`:
@@ -122,7 +130,6 @@ If future expansion is needed, these pins are available:
 | GPIO | Notes |
 |------|-------|
 | **GPIO 5** | Strapping pin - use with caution |
-| **GPIO 18** | Good for SPI SCLK |
 | **GPIO 19** | Good for SPI MISO |
 | **GPIO 21** | I2C SDA (if needed) |
 | **GPIO 22** | I2C SCL (if needed) |

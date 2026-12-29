@@ -166,7 +166,7 @@ static void updateAllObservableValues(NavigationLightsECU& ecu) {
     Serial.println("[SignalK] updateAllObservableValues: Complete");
 }
 
-void setupSignalK(NavigationLightsECU& ecu) {
+void setupSignalK(NavigationLightsECU& ecu, DisplayThemeDimming& display_theme_dimming) {
     Serial.println("\n[SignalK] ===== Starting SignalK Integration Setup =====");
     Serial.println("[SignalK] Base path: " SK_PATH_PREFIX);
     
@@ -308,6 +308,26 @@ void setupSignalK(NavigationLightsECU& ecu) {
         String(SK_PATH_PREFIX) + ".command.emergencyStop"
     );
     emergency_listener->connect_to(new EmergencyStopConsumer(&ecu));
+
+    class DisplayThemeConsumer : public ValueConsumer<String> {
+     public:
+      explicit DisplayThemeConsumer(DisplayThemeDimming* dimming) : dimming_(dimming) {}
+      void set(const String& value) override {
+        const DisplayThemeUpdate result = dimming_->setTheme(value.c_str());
+        if (result == DisplayThemeUpdate::kUnknown) {
+          Serial.printf("[SignalK] Ignoring unknown displayTheme: %s\n", value.c_str());
+        } else {
+          Serial.printf("[SignalK] displayTheme set to %s\n", value.c_str());
+        }
+      }
+
+     private:
+      DisplayThemeDimming* dimming_;
+    };
+    auto* display_theme_listener = new SKValueListener<String>(
+        "auxiliary.helm.displayTheme"
+    );
+    display_theme_listener->connect_to(new DisplayThemeConsumer(&display_theme_dimming));
 
     // =======================================================================
     // OUTPUT PUBLISHERS (ObservableValue→SKOutput, boat.light-signal-ECU pattern)

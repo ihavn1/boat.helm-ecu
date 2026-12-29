@@ -15,6 +15,7 @@
  * - GPIO 15: All-round Red Lower (Relay 7)
  * - GPIO 32: Yellow Towing Light (Relay 8)
  * - GPIO 4: Horn (Relay 9)
+ * - GPIO 18: Display lighting PWM (N-MOSFET)
  * 
  * Active-LOW control (production): HIGH=OFF, LOW=ON
  * Active-HIGH testing mode: Set ACTIVE_HIGH_RELAYS in platformio.ini
@@ -34,6 +35,7 @@
 #include "esp32_shutdown_adapters.h"
 #include "esp32_shutdown_monitor.h"
 #include <esp_partition.h>
+#include <esp_arduino_version.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include "sensesp_app_builder.h"
@@ -76,6 +78,7 @@
 #include "LightController.h"
 #include "SoundController.h"
 #include "NavigationLightsECU.h"
+#include "DisplayThemeDimming.h"
 
 using namespace sensesp;
 
@@ -212,6 +215,10 @@ const uint8_t PIN_ALLROUND_RED_LOWER = 15;
 const uint8_t PIN_YELLOW_TOWING_LIGHT = 32;
 const uint8_t PIN_HORN = 4;
 const uint8_t PIN_SHUTDOWN = 34;
+constexpr uint8_t PIN_DISPLAY_LIGHTING_PWM = 18;
+constexpr uint8_t DISPLAY_LIGHTING_PWM_CHANNEL = 8;
+constexpr uint32_t DISPLAY_LIGHTING_PWM_FREQUENCY = 1000;
+constexpr uint8_t DISPLAY_LIGHTING_PWM_RESOLUTION = 8;
 
 // Global objects (need to persist across loop iterations)
 ESP32RelayController* relay_controller = nullptr;
@@ -293,6 +300,153 @@ bool g_has_towing_lights = true;  // Configurable: Does boat have towing lights?
 std::shared_ptr<CheckboxConfig> g_config_has_nuc = nullptr;     // Config objects for reading current values
 std::shared_ptr<CheckboxConfig> g_config_has_towing = nullptr;
 
+namespace {
+class DutyCycleConfig : public NumberConfig {
+public:
+    DutyCycleConfig(float& value, String& config_path, const char* setting_name)
+        : NumberConfig(value, config_path), setting_name_(setting_name) {}
+
+    bool from_json(const JsonObject& config) override {
+        if (!config["value"].is<float>()) {
+            Serial.printf("ERROR: Rejected non-numeric %s duty cycle\n", setting_name_);
+            return false;
+        }
+        const float value = config["value"].as<float>();
+        if (!std::isfinite(value) || value < 0.0f || value > 100.0f) {
+            Serial.printf("ERROR: Rejected out-of-range %s duty cycle: %.2f\n",
+                          setting_name_, value);
+            return false;
+        }
+        return NumberConfig::from_json(config);
+    }
+
+private:
+    const char* setting_name_;
+};
+
+constexpr float DEFAULT_DAY_DUTY_PERCENT = 100.0f;
+constexpr float DEFAULT_DARK_DUTY_PERCENT = 30.0f;
+constexpr float DEFAULT_RED_NIGHT_DUTY_PERCENT = 10.0f;
+constexpr float DEFAULT_AUTO_DUTY_PERCENT = 100.0f;
+
+float g_day_duty_percent = DEFAULT_DAY_DUTY_PERCENT;
+float g_dark_duty_percent = DEFAULT_DARK_DUTY_PERCENT;
+float g_red_night_duty_percent = DEFAULT_RED_NIGHT_DUTY_PERCENT;
+float g_auto_duty_percent = DEFAULT_AUTO_DUTY_PERCENT;
+String g_day_duty_config_path = "/Lighting/DisplayTheme/Day";
+String g_dark_duty_config_path = "/Lighting/DisplayTheme/Dark";
+String g_red_night_duty_config_path = "/Lighting/DisplayTheme/RedNight";
+String g_auto_duty_config_path = "/Lighting/DisplayTheme/Auto";
+std::shared_ptr<DutyCycleConfig> g_config_day_duty;
+std::shared_ptr<DutyCycleConfig> g_config_dark_duty;
+std::shared_ptr<DutyCycleConfig> g_config_red_night_duty;
+std::shared_ptr<DutyCycleConfig> g_config_auto_duty;
+DisplayThemeDimming g_display_theme_dimming;
+bool g_display_lighting_pwm_ready = false;
+int g_last_display_lighting_pwm_duty = -1;
+
+void validateLoadedDutyCycle(const std::shared_ptr<DutyCycleConfig>& config,
+                             float& value, float default_value, const char* name) {
+    if (std::isfinite(value) && value >= 0.0f && value <= 100.0f) {
+        return;
+    }
+    Serial.printf("WARNING: Invalid saved %s duty cycle; restoring %.0f%% default\n",
+                  name, default_value);
+    value = default_value;
+    if (!config->save()) {
+        Serial.printf("ERROR: Failed to save default %s duty cycle\n", name);
+    }
+}
+
+void setupDisplayLightingConfig() {
+    g_config_day_duty = std::make_shared<DutyCycleConfig>(
+        g_day_duty_percent, g_day_duty_config_path, "day");
+    ConfigItem(g_config_day_duty)
+        ->set_title("Day lighting duty cycle")
+        ->set_description("PWM duty cycle for displayTheme day (0-100%).")
+        ->set_config_schema(
+            R"schema({"type":"object","properties":{"value":{"title":"Duty cycle (%)","type":"number","minimum":0,"maximum":100}}})schema");
+    validateLoadedDutyCycle(g_config_day_duty, g_day_duty_percent,
+                            DEFAULT_DAY_DUTY_PERCENT, "day");
+
+    g_config_dark_duty = std::make_shared<DutyCycleConfig>(
+        g_dark_duty_percent, g_dark_duty_config_path, "dark");
+    ConfigItem(g_config_dark_duty)
+        ->set_title("Dark lighting duty cycle")
+        ->set_description("PWM duty cycle for displayTheme dark (0-100%).")
+        ->set_config_schema(
+            R"schema({"type":"object","properties":{"value":{"title":"Duty cycle (%)","type":"number","minimum":0,"maximum":100}}})schema");
+    validateLoadedDutyCycle(g_config_dark_duty, g_dark_duty_percent,
+                            DEFAULT_DARK_DUTY_PERCENT, "dark");
+
+    g_config_red_night_duty = std::make_shared<DutyCycleConfig>(
+        g_red_night_duty_percent, g_red_night_duty_config_path, "red-night");
+    ConfigItem(g_config_red_night_duty)
+        ->set_title("Red-night lighting duty cycle")
+        ->set_description("PWM duty cycle for displayTheme red-night (0-100%).")
+        ->set_config_schema(
+            R"schema({"type":"object","properties":{"value":{"title":"Duty cycle (%)","type":"number","minimum":0,"maximum":100}}})schema");
+    validateLoadedDutyCycle(g_config_red_night_duty, g_red_night_duty_percent,
+                            DEFAULT_RED_NIGHT_DUTY_PERCENT, "red-night");
+
+    g_config_auto_duty = std::make_shared<DutyCycleConfig>(
+        g_auto_duty_percent, g_auto_duty_config_path, "auto");
+    ConfigItem(g_config_auto_duty)
+        ->set_title("Automatic lighting duty cycle")
+        ->set_description("PWM duty cycle for displayTheme auto (0-100%).")
+        ->set_config_schema(
+            R"schema({"type":"object","properties":{"value":{"title":"Duty cycle (%)","type":"number","minimum":0,"maximum":100}}})schema");
+    validateLoadedDutyCycle(g_config_auto_duty, g_auto_duty_percent,
+                            DEFAULT_AUTO_DUTY_PERCENT, "auto");
+}
+
+void applyDisplayLightingDutyCycle() {
+    if (!g_display_lighting_pwm_ready) {
+        return;
+    }
+    const uint32_t duty = DisplayThemeDimming::pwmDuty(
+        g_display_theme_dimming.dutyCyclePercent(
+            g_day_duty_percent, g_dark_duty_percent, g_red_night_duty_percent,
+            g_auto_duty_percent));
+    if (static_cast<int>(duty) == g_last_display_lighting_pwm_duty) {
+        return;
+    }
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    if (!ledcWriteChannel(DISPLAY_LIGHTING_PWM_CHANNEL, duty)) {
+        Serial.println("ERROR: Failed to update display lighting PWM duty cycle");
+        return;
+    }
+#else
+    ledcWrite(DISPLAY_LIGHTING_PWM_CHANNEL, duty);
+#endif
+    g_last_display_lighting_pwm_duty = static_cast<int>(duty);
+}
+
+void setupDisplayLightingPwm() {
+    pinMode(PIN_DISPLAY_LIGHTING_PWM, OUTPUT);
+    digitalWrite(PIN_DISPLAY_LIGHTING_PWM, LOW);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    g_display_lighting_pwm_ready = ledcAttachChannel(
+        PIN_DISPLAY_LIGHTING_PWM, DISPLAY_LIGHTING_PWM_FREQUENCY,
+        DISPLAY_LIGHTING_PWM_RESOLUTION, DISPLAY_LIGHTING_PWM_CHANNEL);
+#else
+    const double actual_frequency = ledcSetup(
+        DISPLAY_LIGHTING_PWM_CHANNEL, DISPLAY_LIGHTING_PWM_FREQUENCY,
+        DISPLAY_LIGHTING_PWM_RESOLUTION);
+    if (actual_frequency > 0) {
+        ledcAttachPin(PIN_DISPLAY_LIGHTING_PWM, DISPLAY_LIGHTING_PWM_CHANNEL);
+        g_display_lighting_pwm_ready = true;
+    }
+#endif
+    if (!g_display_lighting_pwm_ready) {
+        Serial.println("ERROR: Failed to initialize display lighting PWM on GPIO 18");
+        return;
+    }
+    applyDisplayLightingDutyCycle();
+}
+}
+
 void setup() {
     // Initialize logging subsystem
     SetupLogging();
@@ -360,6 +514,9 @@ void setup() {
         ->set_description("Does this boat have towing lights installed?")
         ->set_requires_restart(true);
     g_has_towing_lights = g_config_has_towing->get_value();
+
+    setupDisplayLightingConfig();
+    setupDisplayLightingPwm();
     
     Serial.println("\nHardware configuration:");
     Serial.printf("  NUC Lights: %s\n", g_has_nuc_lights ? "Installed" : "Not Installed");
@@ -400,7 +557,7 @@ void setup() {
     ecu = new NavigationLightsECU(*light_controller, *sound_controller);
     
     // Setup SignalK integration
-    setupSignalK(*ecu);
+    setupSignalK(*ecu, g_display_theme_dimming);
     
     // Setup Web API for fallback UI
     HTTPServer* http_server = SensESPAppAccessor::getHttpServer(sensesp_app.get());
@@ -432,6 +589,7 @@ void loop() {
     // This MUST be called - it runs the ReactESP event loop which drives RepeatSensors
     static auto event_loop = sensesp_app->get_event_loop();
     event_loop->tick();
+    applyDisplayLightingDutyCycle();
 
     // Prefer AP responsiveness when a client is connected in fallback mode.
     manageStaApPriority();
